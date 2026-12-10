@@ -10,6 +10,9 @@
 ### Changed
 
 - The aviation "Flight Number" field is now correctly labeled **Callsign** (popups and the Aviation Overview)
+- Dependencies updated: aiohttp 3.14.5+ (was pinned to 3.9.4, which has
+  several published security issues), aiomqtt 2.5.1+ and Jinja2 3.1.6+.
+  `websockets` is no longer a runtime dependency (the server never used it).
 
 ### Fixed
 
