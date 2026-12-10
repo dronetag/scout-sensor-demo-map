@@ -33,14 +33,15 @@ scout-sensor-demo-map = "scout_sensor_demo_map.cli:main"
 [project.optional-dependencies]
 # extra dependencies for development
 dev = [
-  "build",
-  "playwright >=1.40",
-  "pytest",
-  "pytest-cov",
-  "pytest-playwright >=0.4",
-  "twine",
-  "ruff",
-  "websockets"  # WebSocket client for the tests
+  "build >=1.6.1",
+  "playwright >=1.65.3",
+  "pyright >=1.1.414",
+  "pytest >=9.2.0",
+  "pytest-cov >=7.1.0",
+  "pytest-playwright >=0.10.0",
+  "twine >=7.0.0",
+  "ruff >=0.17.6",
+  "websockets >=15.0.1"  # WebSocket client for the tests
 ]
 # optional 'test' target if tests require more than just pytest
 # test = ["some-extra-test-dependency"]
