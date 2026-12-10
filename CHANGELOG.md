@@ -36,6 +36,10 @@
   gzip, invalid UTF-8, pathological JSON) or a lost broker connection, and
   never started if the broker was not up yet. Bad messages are now logged
   and dropped, and the broker is reconnected with backoff (1 s up to 60 s).
+- **Security:** the `/state` store only dropped old entries when someone
+  opened a map, and a flood of made-up drone IDs could grow it without
+  limit. Expired entries are now dropped as new ones arrive, and the store
+  is capped at 10,000 detections and 1,000 sensors (oldest dropped first).
 
 ## 1.4.1 - 2026-07-19
 

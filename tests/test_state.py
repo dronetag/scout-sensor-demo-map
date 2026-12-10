@@ -61,6 +61,37 @@ def test_unkeyable_messages_are_ignored() -> None:
     assert snapshot["odid"] == [] and snapshot["heartbeat"] == []
 
 
+
+def test_expired_entries_are_dropped_without_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    # nobody may ever call /state - inserting alone must keep the store small
+    state = RecentState()
+    clock = [1000.0]
+    monkeypatch.setattr(state, "_now", lambda: clock[0])
+    for i in range(100):
+        state.add_odid(odid(f"D{i}", 50.0))
+        state.add_heartbeat(heartbeat(f"S{i}"))
+    clock[0] += RecentState.WINDOW + 1
+    state.add_odid(odid("NEW", 50.0))
+    state.add_heartbeat(heartbeat("NEWSCOUT"))
+    assert list(state._detections) == ["NEW"]
+    assert list(state._heartbeats) == ["NEWSCOUT"]
+
+
+def test_store_is_capped_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = RecentState()
+    monkeypatch.setattr(state, "MAX_DETECTIONS", 3)
+    clock = [1000.0]
+    monkeypatch.setattr(state, "_now", lambda: clock[0])
+    for uasid in ["A", "B", "C"]:
+        clock[0] += 1
+        state.add_odid(odid(uasid, 50.0))
+    clock[0] += 1
+    state.add_odid(odid("A", 51.0))  # refreshed - now the newest
+    clock[0] += 1
+    state.add_odid(odid("D", 50.0))  # over the cap - the oldest (B) goes
+    snapshot = state.snapshot()
+    assert [e["message"]["odid"]["BasicID"][0]["UASID"] for e in snapshot["odid"]] == ["C", "A", "D"]
+
 def test_state_endpoint_returns_deduplicated_state(live_server_url: str) -> None:
     for body in [odid("EP1", 50.0), odid("EP1", 50.5), heartbeat("EPSCOUT")]:
         path = "/heartbeat" if "gnss_satellites" in body else "/odid"
