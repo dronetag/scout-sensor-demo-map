@@ -90,20 +90,24 @@ async def handle_state(request: web.Request) -> web.Response:
 async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     ws_type: str = request.match_info["type"]
     logger.debug("Request for WebSocket type: %s", ws_type)
+    clients = {"odid": bus.odid_clients, "heartbeat": bus.heartbeat_clients}.get(ws_type)
+    if clients is None:
+        raise web.HTTPNotFound()
+    if bus.client_count() >= bus.MAX_CLIENTS:
+        raise web.HTTPServiceUnavailable(text="Too many map clients connected")
+
     ws: web.WebSocketResponse = web.WebSocketResponse()
     await ws.prepare(request)
-
-    if ws_type == "odid":
-        bus.odid_clients.add(ws)
-    elif ws_type == "heartbeat":
-        bus.heartbeat_clients.add(ws)
-
+    client = bus.Client(ws, request.transport)
+    clients.add(client)
+    sender = asyncio.create_task(client.send_forever())
     try:
         async for _ in ws:
             pass
     finally:
-        bus.odid_clients.discard(ws)
-        bus.heartbeat_clients.discard(ws)
+        clients.discard(client)
+        sender.cancel()
+        await asyncio.gather(sender, return_exceptions=True)
 
     return ws
 
@@ -128,8 +132,8 @@ async def start_background(app: web.Application) -> None:
 async def close_websockets(app: web.Application) -> None:
     """Close every connected map client - open WebSockets otherwise keep the
     server hanging on SIGTERM until systemd gives up and SIGKILLs it."""
-    for ws in list(bus.odid_clients | bus.heartbeat_clients):
-        await ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")
+    for client in list(bus.odid_clients | bus.heartbeat_clients):
+        await client.ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")
 
 
 async def cleanup_background(app: web.Application) -> None:

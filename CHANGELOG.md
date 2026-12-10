@@ -40,6 +40,12 @@
   opened a map, and a flood of made-up drone IDs could grow it without
   limit. Expired entries are now dropped as new ones arrive, and the store
   is capped at 10,000 detections and 1,000 sensors (oldest dropped first).
+- **Security:** one map client that stopped reading its WebSocket froze
+  live updates for every other map and let the server's queues grow without
+  limit. Each client now has its own bounded queue and is disconnected when
+  it falls too far behind; live updates for the others continue. WebSocket
+  connections are limited to 200 (`503` beyond that) and only `/ws/odid` and
+  `/ws/heartbeat` are accepted (`404` for anything else).
 
 ## 1.4.1 - 2026-07-19
 
