@@ -32,6 +32,10 @@
   into gigabytes and exhaust the server's memory. Bodies are now limited to
   16 MiB after decompression (HTTP answers `413`), and corrupt compressed
   or non-UTF-8 bodies are rejected with `400` instead of `500`.
+- MQTT ingestion stopped for good after a single bad message (corrupt
+  gzip, invalid UTF-8, pathological JSON) or a lost broker connection, and
+  never started if the broker was not up yet. Bad messages are now logged
+  and dropped, and the broker is reconnected with backoff (1 s up to 60 s).
 
 ## 1.4.1 - 2026-07-19
 

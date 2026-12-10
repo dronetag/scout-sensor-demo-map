@@ -95,4 +95,7 @@ def split_messages(body: str) -> list[str]:
     except json.JSONDecodeError:
         logger.warning("Received a body that is not (batched) JSON; passing through unsplit")
         return [body]
+    except (RecursionError, ValueError) as exc:
+        # valid-looking JSON Python refuses: absurdly deep nesting, huge ints
+        raise PayloadError(f"unprocessable JSON: {exc}") from exc
     return messages
