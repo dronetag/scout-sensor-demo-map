@@ -239,6 +239,14 @@
             return UA_TYPES[uaType] ?? `Unknown (${uaType})`;
         }
 
+        // Every field of a message comes from the radio or the network and
+        // may be crafted - escape it before it goes into HTML
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, (c) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+            })[c]);
+        }
+
         function markerIcon(uaType, isAviation) {
             if (isAviation) {
                 return uaType === 2 ? '🚁' : '✈️';
@@ -429,7 +437,7 @@
 
                     // While the popup is open, the drone's operator position
                     // (when known) is shown as an extra marker
-                    const popup = new maplibregl.Popup().setHTML(`<b>UASID: ${uasid}</b><br>Path of the drone`);
+                    const popup = new maplibregl.Popup().setHTML(`<b>UASID: ${escapeHtml(uasid)}</b><br>Path of the drone`);
                     popup.on('open', () => showOperatorMarker(uasid));
                     popup.on('close', () => hideOperatorMarker(uasid));
 
@@ -501,20 +509,20 @@
 
                 // Add a popup with structured information for the marker
                 let popupContent = `
-          <strong>UASID:</strong> ${uasid}<br>
-          <strong>RSSI:</strong> ${odidData.rssi} dBm<br>
-          <strong>Technology:</strong> ${odidData.tech}<br>
+          <strong>UASID:</strong> ${escapeHtml(uasid)}<br>
+          <strong>RSSI:</strong> ${escapeHtml(odidData.rssi)} dBm<br>
+          <strong>Technology:</strong> ${escapeHtml(odidData.tech)}<br>
           <strong>Position:</strong> ${positionLink(lat, lon)}<br>
           <strong>Timestamp:</strong> ${parseUtcTimestamp(odidData.odid.Location.Timestamp).toLocaleString()}
         `;
                 if (uasPaths[uasid].uaType != null) {
-                    popupContent += `<br><strong>Category:</strong> ${categoryLabel(uasPaths[uasid].uaType, isAviation)}`;
+                    popupContent += `<br><strong>Category:</strong> ${escapeHtml(categoryLabel(uasPaths[uasid].uaType, isAviation))}`;
                 }
                 if (location.AltitudeGeo != null) {
-                    popupContent += `<br><strong>GNSS Altitude (WGS-84):</strong> ${location.AltitudeGeo} m`;
+                    popupContent += `<br><strong>GNSS Altitude (WGS-84):</strong> ${escapeHtml(location.AltitudeGeo)} m`;
                 }
                 if (isAviation && uasPaths[uasid].flight) {
-                    popupContent += `<br><strong>Callsign:</strong> ${uasPaths[uasid].flight}`;
+                    popupContent += `<br><strong>Callsign:</strong> ${escapeHtml(uasPaths[uasid].flight)}`;
                 }
                 if (!isAviation && uasPaths[uasid].operator) {
                     popupContent += `<br><strong>Operator:</strong> ${positionLink(...uasPaths[uasid].operator)}`;
@@ -522,8 +530,8 @@
                 const registration = uasPaths[uasid].registration;
                 if (!isAviation && registration) {
                     popupContent += `
-          <br><strong>Manufacturer:</strong> ${registration.maker}<br>
-          <strong>Model:</strong> ${registration.model}${registration.certain === false ? ' (best guess)' : ''}
+          <br><strong>Manufacturer:</strong> ${escapeHtml(registration.maker)}<br>
+          <strong>Model:</strong> ${escapeHtml(registration.model)}${registration.certain === false ? ' (best guess)' : ''}
         `;
                 }
                 // Update the content in place - replacing the popup would
@@ -567,19 +575,19 @@
 
             // Update the content of the existing or new list item
             let content = `
-            <strong>${uasid}</strong><br>
-            RSSI: ${odidData.rssi} dBm<br>
-            Tech: ${odidData.tech}<br>
+            <strong>${escapeHtml(uasid)}</strong><br>
+            RSSI: ${escapeHtml(odidData.rssi)} dBm<br>
+            Tech: ${escapeHtml(odidData.tech)}<br>
             Timestamp: ${parseUtcTimestamp(odidData.odid.Location.Timestamp).toLocaleString()}
         `;
             if (isAviation && uasPaths[uasid]?.flight) {
-                content += `<br>Callsign: ${uasPaths[uasid].flight}`;
+                content += `<br>Callsign: ${escapeHtml(uasPaths[uasid].flight)}`;
             }
             const registration = uasPaths[uasid]?.registration;
             if (!isAviation && registration) {
                 content += `
-            <br>Manufacturer: ${registration.maker}<br>
-            Model: ${registration.model}${registration.certain === false ? ' (best guess)' : ''}
+            <br>Manufacturer: ${escapeHtml(registration.maker)}<br>
+            Model: ${escapeHtml(registration.model)}${registration.certain === false ? ' (best guess)' : ''}
         `;
             }
             listItem.innerHTML = content;
@@ -621,6 +629,8 @@
         // Coordinates as a clickable Google Maps link (stopPropagation so a
         // click on the link does not also trigger the list item's flyTo)
         function positionLink(lat, lon) {
+            lat = Number(lat); // never let a crafted value into the href
+            lon = Number(lon);
             const text = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
             return `<a href="https://maps.google.com/?q=${lat},${lon}" target="_blank" rel="noopener"
                        onclick="event.stopPropagation()">${text}</a>`;
@@ -853,22 +863,22 @@
                     antennaMarker.style.boxShadow = '0 0 3px rgba(0,0,0,0.3)'; // Optional shadow
                     antennaMarker.style.cursor = 'pointer';
                     receiver.marker = new maplibregl.Marker({ element: antennaMarker }).setLngLat(rec_position).addTo(map)
-                        .setPopup(new maplibregl.Popup().setHTML(`<b>SN: ${sn}</b>`))
+                        .setPopup(new maplibregl.Popup().setHTML(`<b>SN: ${escapeHtml(sn)}</b>`))
                 }
 
                 // Update the marker position
                 if (rec_position && receiver.marker) {
                     receivers[sn].marker.setLngLat(rec_position);
                     receivers[sn].marker.getPopup().setHTML(
-                        `<b>SN: ${sn}</b><br><strong>Position:</strong> ${rec_positionHtml}`);
+                        `<b>SN: ${escapeHtml(sn)}</b><br><strong>Position:</strong> ${rec_positionHtml}`);
                 }
 
                 // Update the content of the list item
                 listItem.innerHTML = `
-            <strong>SN: ${sn}</strong><br>
+            <strong>SN: ${escapeHtml(sn)}</strong><br>
             GNSS Position: ${rec_positionHtml}<br>
-            GNSS Satellites: ${receiver.data.gnss_satellites}<br>
-            Active Receivers: ${receiver.data.receivers}<br>
+            GNSS Satellites: ${escapeHtml(receiver.data.gnss_satellites)}<br>
+            Active Receivers: ${escapeHtml(receiver.data.receivers)}<br>
             Timestamp: ${new Date(receiver.data.timestamp * 1000).toLocaleString()}
             `;
 

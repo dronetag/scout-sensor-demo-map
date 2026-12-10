@@ -23,6 +23,11 @@
   map clients kept their WebSockets open and the server waited for them
   forever. All WebSockets are now closed on shutdown, background tasks are
   awaited, and the shutdown timeout is capped at 10 s.
+- **Security:** text from received messages (UASID, sensor SN, RSSI,
+  technology, callsign, manufacturer/model, ...) was inserted into the page
+  as HTML, so a crafted detection - POSTed to the map or broadcast over the
+  air near a SCOUT - could run JavaScript in every open map. All such fields
+  are now shown as plain text.
 
 ## 1.4.1 - 2026-07-19
 
