@@ -53,6 +53,10 @@
 - **Security:** MapLibre is loaded from unpkg with Subresource Integrity
   hashes, so a tampered file from the CDN is refused instead of running in
   the map page.
+- Drones or sensors whose ID is a JavaScript built-in name (`__proto__`,
+  `constructor`, `toString`, ...) were mishandled or never shown, and a
+  drone with the UASID `osm` collided with the base map and broke its own
+  updates. Such IDs are now ordinary targets.
 
 ## 1.4.1 - 2026-07-19
 

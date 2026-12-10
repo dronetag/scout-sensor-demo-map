@@ -218,9 +218,20 @@
             zoom: 4
         });
 
-        // Store UASID paths (keyed by UASID)
-        let uasPaths = {};
-        let receivers = {}; // Stores active receivers by 'sn'
+        // Keyed by values from the messages - prototype-less objects, so a
+        // UASID or SN such as "__proto__" or "constructor" is just a key
+        let uasPaths = Object.create(null); // Store UASID paths (keyed by UASID)
+        let receivers = Object.create(null); // Stores active receivers by 'sn'
+
+        // MapLibre source/layer ids of a drone's path - prefixed so a UASID
+        // can never collide with the base map's "osm" source or layer
+        function pathSourceId(uasid) {
+            return `uas-path:${uasid}`;
+        }
+
+        function pathLayerId(uasid) {
+            return `uas-path-line:${uasid}`;
+        }
 
         var odidWs = null;
         var heartbeatWs = null;
@@ -243,7 +254,7 @@
             if (uaType === 2) {
                 return isAviation ? "Helicopter" : "Multirotor";
             }
-            return UA_TYPES[uaType] ?? `Unknown (${uaType})`;
+            return Object.hasOwn(UA_TYPES, uaType) ? UA_TYPES[uaType] : `Unknown (${uaType})`;
         }
 
         // Every field of a message comes from the radio or the network and
@@ -311,18 +322,18 @@
             for (const uasid of Object.keys(uasPaths)) {
                 uasPaths[uasid].operatorMarker?.remove();
                 uasPaths[uasid].marker.remove();
-                if (map.getLayer(`${uasid}-path`)) {
-                    map.removeLayer(`${uasid}-path`);
+                if (map.getLayer(pathLayerId(uasid))) {
+                    map.removeLayer(pathLayerId(uasid));
                 }
-                if (map.getSource(uasid)) {
-                    map.removeSource(uasid);
+                if (map.getSource(pathSourceId(uasid))) {
+                    map.removeSource(pathSourceId(uasid));
                 }
             }
             for (const sn of Object.keys(receivers)) {
                 receivers[sn].marker?.remove();
             }
-            uasPaths = {};
-            receivers = {}; // Reset receivers
+            uasPaths = Object.create(null);
+            receivers = Object.create(null); // Reset receivers
 
             // Clear the lists in the overview sections
             droneListElement.innerHTML = '';
@@ -467,7 +478,7 @@
                 uasPaths[uasid].marker.setLngLat([lon, lat]);
 
                 // Update GeoJSON source data to reflect the new path
-                const pathSource = map.getSource(uasid);
+                const pathSource = map.getSource(pathSourceId(uasid));
                 if (pathSource) {
                     pathSource.setData({
                         type: 'FeatureCollection',
@@ -648,11 +659,11 @@
         // BEFORE that, so creation is retried on every message (seeded with
         // the accumulated path) and once more on the map's load event.
         function ensurePathLayer(uasid) {
-            if (map.getSource(uasid)) {
+            if (map.getSource(pathSourceId(uasid))) {
                 return;
             }
             try {
-                map.addSource(uasid, {
+                map.addSource(pathSourceId(uasid), {
                     type: 'geojson',
                     data: {
                         type: 'FeatureCollection',
@@ -666,9 +677,9 @@
                     }
                 });
                 map.addLayer({
-                    id: `${uasid}-path`,
+                    id: pathLayerId(uasid),
                     type: 'line',
-                    source: uasid,
+                    source: pathSourceId(uasid),
                     paint: {
                         'line-color': '#007bff',
                         'line-width': 2
