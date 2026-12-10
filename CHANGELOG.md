@@ -28,6 +28,10 @@
   as HTML, so a crafted detection - POSTed to the map or broadcast over the
   air near a SCOUT - could run JavaScript in every open map. All such fields
   are now shown as plain text.
+- **Security:** a small gzip-compressed request (under 1 MB) could expand
+  into gigabytes and exhaust the server's memory. Bodies are now limited to
+  16 MiB after decompression (HTTP answers `413`), and corrupt compressed
+  or non-UTF-8 bodies are rejected with `400` instead of `500`.
 
 ## 1.4.1 - 2026-07-19
 

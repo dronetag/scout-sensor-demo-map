@@ -2,9 +2,19 @@
 
 import gzip
 import json
+import urllib.error
+import urllib.request
 import zlib
 
-from scout_sensor_demo_map.payload import decompress_body, split_messages
+import pytest
+
+from scout_sensor_demo_map.payload import (
+    PayloadError,
+    PayloadTooLarge,
+    decode_messages,
+    decompress_body,
+    split_messages,
+)
 
 MSG_A = {"sn": "A", "odid": {"BasicID": [{"UASID": "1"}]}}
 MSG_B = {"sn": "B", "odid": {"BasicID": [{"UASID": "2"}]}}
@@ -65,3 +75,47 @@ def test_deflate_body_is_decompressed() -> None:
 
 def test_plain_body_is_untouched() -> None:
     assert decompress_body(b"plain", "") == b"plain"
+
+
+def test_concatenated_gzip_members_are_all_decompressed() -> None:
+    assert decompress_body(gzip.compress(b"ab") + gzip.compress(b"cd"), "") == b"abcd"
+
+
+def test_decompression_stops_at_limit() -> None:
+    bomb = gzip.compress(b" " * 10_000_000)  # ~10 kB expanding to 10 MB
+    assert len(decompress_body(bomb, "", limit=10_000_000)) == 10_000_000
+    with pytest.raises(PayloadTooLarge):
+        decompress_body(bomb, "", limit=1_000_000)
+    with pytest.raises(PayloadTooLarge):  # the limit spans all gzip members
+        decompress_body(gzip.compress(b" " * 600) * 2, "", limit=1_000)
+    with pytest.raises(PayloadTooLarge):
+        decompress_body(zlib.compress(b" " * 2_000), "deflate", limit=1_000)
+
+
+@pytest.mark.parametrize(
+    "raw, encoding",
+    [
+        (gzip.compress(b"{}")[:-6], ""),  # truncated
+        (b"\x1f\x8b not really gzip", ""),
+        (b"not deflate", "deflate"),
+        (b"\xff\xfe not utf-8", ""),
+    ],
+)
+def test_corrupt_bodies_raise_payload_error(raw: bytes, encoding: str) -> None:
+    with pytest.raises(PayloadError):
+        decode_messages(raw, encoding)
+
+
+def _post_status(url: str, data: bytes) -> int:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, method="POST"), timeout=10):
+            return 200
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def test_http_rejects_bombs_and_corrupt_bodies(live_server_url: str) -> None:
+    bomb = gzip.compress(b" " * 100_000_000)  # ~100 kB on the wire, 100 MB inflated
+    assert _post_status(f"{live_server_url}/odid", bomb) == 413
+    assert _post_status(f"{live_server_url}/heartbeat", b"\x1f\x8b garbage") == 400
+    assert _post_status(f"{live_server_url}/odid", gzip.compress(json.dumps(MSG_A).encode())) == 200
