@@ -8,11 +8,11 @@
     <!-- Subresource Integrity: the browser refuses these files if the CDN ever
          serves anything else. When bumping the version, recompute with
          curl -s URL | openssl dgst -sha384 -binary | openssl base64 -A -->
-    <link href="https://unpkg.com/maplibre-gl@2.4.0/dist/maplibre-gl.css" rel="stylesheet"
-          integrity="sha384-g0Ap4cGP18FAKniFM6i06oyjTpBYleD9hZcGyVnlsc1JFbfedDo1Oqb9qxrxVB3a"
+    <link href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet"
+          integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"
           crossorigin="anonymous">
-    <script src="https://unpkg.com/maplibre-gl@2.4.0/dist/maplibre-gl.js"
-            integrity="sha384-d7ZDjW8dICoRWC3wnExUiOx1CgEcPFEPJmTdIo93yyxQLAUbUwa6yKg3tlACCOMf"
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
+            integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL"
             crossorigin="anonymous"></script>
     <style>
         #map {
@@ -202,7 +202,9 @@
                             "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
                             "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         ],
-                        "tileSize": 256
+                        "tileSize": 256,
+                        // required by the OSM tile usage policy
+                        "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">OpenStreetMap</a> contributors"
                     }
                 },
                 "layers": [

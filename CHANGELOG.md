@@ -13,6 +13,10 @@
 - Dependencies updated: aiohttp 3.14.5+ (was pinned to 3.9.4, which has
   several published security issues), aiomqtt 2.5.1+ and Jinja2 3.1.6+.
   `websockets` is no longer a runtime dependency (the server never used it).
+- The map library MapLibre GL JS was updated from 2.4.0 to 5.24.1. It now
+  needs a browser with WebGL2 (every current browser has it). An attribution
+  button (bottom right) credits MapLibre and OpenStreetMap, as the
+  OpenStreetMap tile usage policy requires.
 
 ### Fixed
 
