@@ -75,7 +75,9 @@ def test_handler_survives_bad_messages_and_reconnects(monkeypatch: pytest.Monkey
     async def fake_publish(message: str, storage: Optional[object], source: str) -> None:
         published.append(message)
 
-    monkeypatch.setattr(ingest_mqtt, "_PUBLISHERS", {"heartbeat": fake_publish, "odid": fake_publish})
+    monkeypatch.setattr(
+        ingest_mqtt, "_PUBLISHERS", {"heartbeat": fake_publish, "odid": fake_publish}
+    )
     monkeypatch.setattr(ingest_mqtt.aiomqtt, "Client", FakeClient)
     monkeypatch.setattr(ingest_mqtt, "RECONNECT_DELAY_MIN", 0.01)
     FakeClient.attempts = 0

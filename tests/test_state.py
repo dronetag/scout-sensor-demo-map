@@ -9,8 +9,15 @@ from scout_sensor_demo_map.state import RecentState
 
 
 def odid(uasid: str, lat: float) -> str:
-    return json.dumps({"sn": "S", "odid": {"BasicID": [{"UASID": uasid}],
-                                           "Location": {"Latitude": lat, "Longitude": 14.0}}})
+    return json.dumps(
+        {
+            "sn": "S",
+            "odid": {
+                "BasicID": [{"UASID": uasid}],
+                "Location": {"Latitude": lat, "Longitude": 14.0},
+            },
+        }
+    )
 
 
 def heartbeat(sn: str, satellites: int = 7) -> str:
@@ -61,7 +68,6 @@ def test_unkeyable_messages_are_ignored() -> None:
     assert snapshot["odid"] == [] and snapshot["heartbeat"] == []
 
 
-
 def test_expired_entries_are_dropped_without_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
     # nobody may ever call /state - inserting alone must keep the store small
     state = RecentState()
@@ -90,7 +96,12 @@ def test_store_is_capped_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
     clock[0] += 1
     state.add_odid(odid("D", 50.0))  # over the cap - the oldest (B) goes
     snapshot = state.snapshot()
-    assert [e["message"]["odid"]["BasicID"][0]["UASID"] for e in snapshot["odid"]] == ["C", "A", "D"]
+    assert [e["message"]["odid"]["BasicID"][0]["UASID"] for e in snapshot["odid"]] == [
+        "C",
+        "A",
+        "D",
+    ]
+
 
 def test_state_endpoint_returns_deduplicated_state(live_server_url: str) -> None:
     for body in [odid("EP1", 50.0), odid("EP1", 50.5), heartbeat("EPSCOUT")]:

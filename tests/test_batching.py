@@ -108,7 +108,9 @@ def test_corrupt_bodies_raise_payload_error(raw: bytes, encoding: str) -> None:
 
 def _post_status(url: str, data: bytes) -> int:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, method="POST"), timeout=10):
+        with urllib.request.urlopen(
+            urllib.request.Request(url, data=data, method="POST"), timeout=10
+        ):
             return 200
     except urllib.error.HTTPError as exc:
         return exc.code
