@@ -50,6 +50,9 @@
   page open its WebSockets to another host, and `X-Forwarded-Host` /
   `X-Forwarded-Proto` were used unchecked. Forwarded headers are now only
   used when they hold a plain path, a host[:port] and `http`/`https`.
+- **Security:** MapLibre is loaded from unpkg with Subresource Integrity
+  hashes, so a tampered file from the CDN is refused instead of running in
+  the map page.
 
 ## 1.4.1 - 2026-07-19
 

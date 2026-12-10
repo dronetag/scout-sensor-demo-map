@@ -59,3 +59,12 @@ def test_crafted_fields_are_rendered_as_text(live_server_url: str, page: Page) -
     page.wait_for_timeout(500)  # give a would-be onerror a chance to fire
     assert page.evaluate("window.__xss") is None
     assert page.locator("#drone-list img, #receiver-list img, .maplibregl-popup img").count() == 0
+
+
+def test_maplibre_is_loaded_with_integrity(live_server_url: str, page: Page) -> None:
+    # a wrong integrity hash would make the browser refuse MapLibre entirely
+    page.goto(live_server_url)
+    expect(page.locator("#map canvas")).to_be_visible(timeout=10000)
+    assert page.evaluate("typeof maplibregl") == "object"
+    for selector in ['script[src*="maplibre-gl"]', 'link[href*="maplibre-gl"]']:
+        assert page.locator(selector).get_attribute("integrity", timeout=1000)
