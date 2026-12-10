@@ -9,6 +9,7 @@ in RecentState (state.py) for the instant /state bootstrap.
 import asyncio
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Awaitable, Callable, Optional, cast
 
@@ -24,12 +25,43 @@ from .storage import MessageStorage
 logger = logging.getLogger("dt.receiver.map")
 
 
+# Forwarded headers are plain request headers - anyone can send them, and a
+# reverse proxy only overwrites the ones it is configured to set. They end
+# up in redirects and in URLs the page connects to, so accept only values
+# that cannot point anywhere else, and ignore the rest.
+_PREFIX_RE = re.compile(r"(/(?!\.\.?(?:/|$))[A-Za-z0-9._~%-]+)*")  # no "." / ".."
+_HOST_RE = re.compile(r"([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?")
+
+
+def forwarded_prefix(request: web.Request) -> str:
+    """The X-Forwarded-Prefix path without its trailing slash, or "" unless it
+    is a plain absolute path ("/map", "/a/b") - something like "@evil.com"
+    would otherwise turn the page's WebSocket URL into another host."""
+    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    if _PREFIX_RE.fullmatch(prefix):
+        return prefix
+    logger.warning("Ignoring invalid X-Forwarded-Prefix: %r", prefix)
+    return ""
+
+
+def forwarded_host(request: web.Request) -> str:
+    for host in (request.headers.get("X-Forwarded-Host", ""), request.headers.get("host", "")):
+        if _HOST_RE.fullmatch(host):
+            return host
+    return "localhost"
+
+
+def forwarded_proto(request: web.Request) -> str:
+    proto = request.headers.get("X-Forwarded-Proto", "").lower()
+    return proto if proto in ("http", "https") else request.scheme
+
+
 @web.middleware
 async def forwarded_prefix_middleware(
     request: web.Request,
     handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
 ) -> web.StreamResponse:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    prefix = forwarded_prefix(request)
     if not prefix:
         return await handler(request)
     try:
@@ -56,9 +88,9 @@ _jinja_env = jinja2.Environment(
 
 
 def _make_url_func(request: web.Request) -> Callable[[str], str]:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
-    host = request.headers.get("X-Forwarded-Host", "") or request.headers.get("host", "")
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+    prefix = forwarded_prefix(request)
+    host = forwarded_host(request)
+    proto = forwarded_proto(request)
 
     def url(path: str = "") -> str:
         normalized = "/" + path.lstrip("/") if path else ""
@@ -69,7 +101,7 @@ def _make_url_func(request: web.Request) -> Callable[[str], str]:
 
 # ---- Serve Map on /
 async def handle_default(request: web.Request) -> web.Response:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    prefix = forwarded_prefix(request)
     template = _jinja_env.get_template("index.jinja")
     content = template.render(prefix=prefix, url=_make_url_func(request))
     # Accept-Encoding advertises gzip support: SCOUT probes / with HEAD and

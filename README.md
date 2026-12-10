@@ -175,6 +175,8 @@ The server reads standard forwarded headers set by reverse proxies such as nginx
 
 When `X-Forwarded-Prefix` is set (e.g. `/map`), redirect responses and the `url()` Jinja template helper automatically include the prefix, so the app works correctly at a sub-path.
 
+Values that do not look like what a proxy would send are ignored: the prefix must be a plain absolute path (`/map`, `/a/b`), the host a hostname or IP with an optional port, and the protocol `http` or `https`. Still configure the proxy to overwrite (not pass through) these headers - clients can send them too.
+
 ---
 
 ## Development

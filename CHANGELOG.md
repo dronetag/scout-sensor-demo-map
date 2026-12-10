@@ -46,6 +46,10 @@
   it falls too far behind; live updates for the others continue. WebSocket
   connections are limited to 200 (`503` beyond that) and only `/ws/odid` and
   `/ws/heartbeat` are accepted (`404` for anything else).
+- **Security:** a crafted `X-Forwarded-Prefix` (e.g. `@evil.com`) made the
+  page open its WebSockets to another host, and `X-Forwarded-Host` /
+  `X-Forwarded-Proto` were used unchecked. Forwarded headers are now only
+  used when they hold a plain path, a host[:port] and `http`/`https`.
 
 ## 1.4.1 - 2026-07-19
 
