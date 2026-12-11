@@ -23,6 +23,9 @@
   tiles still come from OpenStreetMap). The page's script is now written in
   TypeScript; installing from a git checkout needs Node.js 18+ to build it
   (release packages contain it built).
+- The map page's script and styles are sent Brotli- or gzip-compressed
+  (compressed once at build time): about 380 kB instead of 1.6 MB, so the
+  map opens faster over slow links.
 
 ### Fixed
 

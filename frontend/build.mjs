@@ -2,10 +2,12 @@
 // static/ directory, where the server serves them from. Run with
 // `npm run build` before building or installing the Python package.
 //
-//   node build.mjs          production build (minified)
+//   node build.mjs          production build (minified and pre-compressed)
 //   node build.mjs --watch  rebuild on every change, with source maps
 
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import * as esbuild from "esbuild";
 
 const OUT_DIR = "../src/scout_sensor_demo_map/static";
@@ -34,8 +36,38 @@ const options = {
   logLevel: "info",
 };
 
+// The server (aiohttp) sends app.js.br or app.js.gz instead of app.js to a
+// browser that accepts that encoding - compressed once here, at the highest
+// level, instead of on every request. Brotli makes app.js about 4x smaller.
+async function precompress() {
+  const brotli = promisify(brotliCompress);
+  const gz = promisify(gzip);
+  for (const name of await readdir(OUT_DIR)) {
+    if (!/\.(js|css)$/.test(name)) {
+      continue;
+    }
+    const data = await readFile(`${OUT_DIR}/${name}`);
+    const br = await brotli(data, {
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+        [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
+      },
+    });
+    await writeFile(`${OUT_DIR}/${name}.br`, br);
+    await writeFile(`${OUT_DIR}/${name}.gz`, await gz(data, { level: constants.Z_BEST_COMPRESSION }));
+    console.log(`  ${name}: ${kb(data.length)} -> ${kb(br.length)} brotli`);
+  }
+}
+
+function kb(bytes) {
+  return `${Math.round(bytes / 1024)} kB`;
+}
+
 if (watch) {
+  // No compressed copies: the server would keep sending them instead of
+  // the rebuilt files (the rm above removed those of earlier builds)
   await (await esbuild.context(options)).watch();
 } else {
   await esbuild.build(options);
+  await precompress();
 }

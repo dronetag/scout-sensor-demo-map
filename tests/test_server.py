@@ -1,6 +1,8 @@
+import gzip
 import json
 import urllib.request
 
+import pytest
 from playwright.sync_api import Page, expect
 
 
@@ -161,3 +163,21 @@ def test_special_ids_are_ordinary_targets(live_server_url: str, page: Page) -> N
     expect(page.locator(".maplibregl-popup")).to_contain_text("Category: Unknown (constructor)")
     relevant = [e for e in errors if "Could not" in e or "Error" in e]
     assert relevant == []
+
+
+@pytest.mark.parametrize("encoding", ["br", "gzip"])
+def test_static_assets_are_sent_compressed(live_server_url: str, encoding: str) -> None:
+    # pre-compressed by the frontend build, picked by the server per request
+    url = f"{live_server_url}/static/app.js?v=1"
+    with urllib.request.urlopen(url) as resp:
+        plain = resp.read()
+        assert resp.headers.get("Content-Encoding") is None
+    headers = {"Accept-Encoding": f"{encoding}, deflate"}
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as resp:
+        body = resp.read()
+        assert resp.headers["Content-Encoding"] == encoding
+        assert "javascript" in resp.headers["Content-Type"]
+        assert "Accept-Encoding" in resp.headers["Vary"]
+    assert len(body) < len(plain) / 3
+    if encoding == "gzip":
+        assert gzip.decompress(body) == plain
