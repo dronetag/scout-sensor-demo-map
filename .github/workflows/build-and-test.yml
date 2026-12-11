@@ -21,7 +21,7 @@ on:
         value: ${{ jobs.get-version.outputs.changelog }}
 
 env:
-  NODE_VERSION: '22'
+  NODE_VERSION: '26'  # the current LTS
   PYTHON_MIN_VERSION: '3.10'
 
 jobs:
@@ -36,10 +36,10 @@ jobs:
     needs: [get-version]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python ${{ env.PYTHON_MIN_VERSION }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_MIN_VERSION }}
 
@@ -50,7 +50,7 @@ jobs:
 
       # The map page (TypeScript + MapLibre) is bundled into the package
       - name: Set up Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -69,7 +69,7 @@ jobs:
           python -m build
 
       - name: Export built package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/*
@@ -80,21 +80,21 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.10', '3.11', '3.12']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
     env:
       VERSION: ${{ needs.get-version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download built package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -102,7 +102,7 @@ jobs:
         run: pip install $(find dist/ -name '*.tar.gz')  --extra-index-url 'https://${{ secrets.PRIV_PIP_USER }}:${{ secrets.PRIV_PIP_PASSWORD }}@${{ secrets.PRIV_PIP_HOST }}'
 
       - name: Install test dependencies
-        run: pip install pytest pytest-cov playwright pytest-playwright
+        run: pip install pytest pytest-cov playwright pytest-playwright websockets
 
       - name: Install Playwright browsers
         run: playwright install --with-deps chromium
@@ -113,13 +113,13 @@ jobs:
       - name: Create coverage comment (great for examining pull-requests)
         id: coverage
         if: env.PYTHON_MIN_VERSION == matrix.python-version
-        uses: MishaKav/pytest-coverage-comment@main
+        uses: MishaKav/pytest-coverage-comment@v1
         with:
           pytest-coverage-path: .pytest-coverage.txt
 
       # - name: Create the Badge
       #   if: needs.get-version.outputs.prerelease == 'false'
-      #   uses: schneegans/dynamic-badges-action@v1.6.0
+      #   uses: schneegans/dynamic-badges-action@v1.9.0
       #   with:
       #     auth: ${{ secrets.GIST_UPDATE_TOKEN }}  # see README.md on how to obtain the gist token ...
       #     gistID: ${{ secrets.GIST_ID }}  # ... and the ID
