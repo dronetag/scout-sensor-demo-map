@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scout-sensor-demo-map"
-requires-python = ">=3.10"
+requires-python = ">=3.12"  # ScoutOS ships 3.12
 description = ""
 license = "MIT"
 license-files = ["LICENSE"]
@@ -70,4 +70,4 @@ log_cli = true  # (dis)allow pytest to pass through logs into the main console
 # strict mode. You can omit single lines in code by adding # type: ignore
 include = ["src", "tests"]
 typeCheckingMode = "strict"
-pythonVersion = "3.10"
+pythonVersion = "3.12"

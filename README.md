@@ -26,7 +26,7 @@ Both ingestion paths accept the same payloads and publish onto the same bus, so 
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.12+
 - MQTT broker (e.g. [mosquitto](https://mosquitto.org/))
 
 ## How to point your SCOUT to the Sensor Map
@@ -75,7 +75,7 @@ Navigate to `http://localhost:9090` in your browser. The status indicators shoul
 
 ## Installation
 
-Make sure you have Python 3.10 or later installed (`python --version`).
+Make sure you have Python 3.12 or later installed (`python --version`).
 
 ### Using a virtual environment (recommended)
 
