@@ -76,13 +76,32 @@ def test_crafted_fields_are_rendered_as_text(live_server_url: str, page: Page) -
     assert page.locator("#drone-list img, #receiver-list img, .maplibregl-popup img").count() == 0
 
 
-def test_maplibre_is_loaded_with_integrity(live_server_url: str, page: Page) -> None:
-    # a wrong integrity hash would make the browser refuse MapLibre entirely
+def test_map_page_loads_only_its_own_scripts(live_server_url: str, page: Page) -> None:
+    # MapLibre is bundled into the package - no script or style from a CDN
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(live_server_url)
     expect(page.locator("#map canvas")).to_be_visible(timeout=10000)
-    assert page.evaluate("typeof maplibregl") == "object"
-    for selector in ['script[src*="maplibre-gl"]', 'link[href*="maplibre-gl"]']:
-        assert page.locator(selector).get_attribute("integrity", timeout=1000)
+    page.wait_for_function("window.scoutMap?.map.loaded()", timeout=10000)
+    sources = page.evaluate(
+        "[...document.querySelectorAll('script[src], link[rel=stylesheet]')]"
+        ".map((e) => e.src || e.href)"
+    )
+    assert sources
+    assert all(src.startswith(f"{live_server_url}/static/") for src in sources), sources
+    assert errors == []
+
+
+def test_static_assets_are_served(live_server_url: str) -> None:
+    for name, content_type in [
+        ("app.js", "javascript"),
+        ("app.css", "text/css"),
+        ("maplibre-gl-worker.js", "javascript"),
+    ]:
+        with urllib.request.urlopen(f"{live_server_url}/static/{name}") as resp:
+            assert resp.status == 200
+            # browsers refuse module scripts and workers of any other type
+            assert content_type in resp.headers["Content-Type"], name
 
 
 SPECIAL_KEYS = ["__proto__", "constructor", "toString", "hasOwnProperty", "osm"]
@@ -99,7 +118,7 @@ def test_special_ids_are_ordinary_targets(live_server_url: str, page: Page) -> N
     page.goto(live_server_url)
     expect(page.locator("#odid-status")).to_contain_text("Connected", timeout=5000)
     expect(page.locator("#map canvas")).to_be_visible(timeout=10000)
-    page.wait_for_function("map.loaded()", timeout=10000)
+    page.wait_for_function("window.scoutMap?.map.loaded()", timeout=10000)
     for i, key in enumerate(SPECIAL_KEYS):
         _post(
             f"{live_server_url}/heartbeat",
@@ -130,12 +149,14 @@ def test_special_ids_are_ordinary_targets(live_server_url: str, page: Page) -> N
     for key in SPECIAL_KEYS:
         expect(page.locator(f'[id="drone-{key}"]')).to_contain_text(key, timeout=5000)
         expect(page.locator(f'[id="receiver-{key}"]')).to_contain_text(f"SN: {key}")
-    assert page.evaluate("Object.keys(uasPaths).length") >= len(SPECIAL_KEYS)
-    assert page.evaluate("Object.keys(receivers).length") >= len(SPECIAL_KEYS)
+    assert page.evaluate("Object.keys(scoutMap.uasPaths).length") >= len(SPECIAL_KEYS)
+    assert page.evaluate("Object.keys(scoutMap.receivers).length") >= len(SPECIAL_KEYS)
     # every drone got its own path source and the base map is untouched
-    assert page.evaluate("map.getSource('osm').type") == "raster"
+    assert page.evaluate("scoutMap.map.getSource('osm').type") == "raster"
     for key in SPECIAL_KEYS:
-        assert page.evaluate(f"!!map.getSource(pathSourceId({json.dumps(key)}))"), key
+        assert page.evaluate(
+            f"!!scoutMap.map.getSource(scoutMap.pathSourceId({json.dumps(key)}))"
+        ), key
     page.locator('[id="drone-constructor"]').click()
     expect(page.locator(".maplibregl-popup")).to_contain_text("Category: Unknown (constructor)")
     relevant = [e for e in errors if "Could not" in e or "Error" in e]

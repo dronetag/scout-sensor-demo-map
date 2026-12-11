@@ -17,6 +17,7 @@ import jinja2
 from aiohttp import WSCloseCode, web
 
 from . import bus
+from .__version__ import version
 from .ingest_http import handle_heartbeat, handle_odid
 from .ingest_mqtt import mqtt_handler
 from .state import recent_state
@@ -80,6 +81,8 @@ async def forwarded_prefix_middleware(
 
 
 TEMPLATES_DIR: str = os.path.join(os.path.dirname(__file__), "templates")
+# The map page's script and styles, built from frontend/ by `npm run build`
+STATIC_DIR: str = os.path.join(os.path.dirname(__file__), "static")
 
 _jinja_env = jinja2.Environment(
     loader=jinja2.FileSystemLoader(TEMPLATES_DIR),
@@ -103,7 +106,8 @@ def _make_url_func(request: web.Request) -> Callable[[str], str]:
 async def handle_default(request: web.Request) -> web.Response:
     prefix = forwarded_prefix(request)
     template = _jinja_env.get_template("index.jinja")
-    content = template.render(prefix=prefix, url=_make_url_func(request))
+    # version: a new release makes browsers fetch the new script and styles
+    content = template.render(prefix=prefix, url=_make_url_func(request), version=version)
     # Accept-Encoding advertises gzip support: SCOUT probes / with HEAD and
     # starts compressing its payloads when it sees this header
     return web.Response(
@@ -201,6 +205,14 @@ def create_app(
             web.get("/", handle_default),
         ]
     )
+    if os.path.isdir(STATIC_DIR):
+        app.router.add_static("/static", STATIC_DIR)
+    else:
+        logger.error(
+            "%s is missing, the map page will not work - build it with "
+            "`npm ci && npm run build` in the frontend/ directory",
+            STATIC_DIR,
+        )
 
     app.on_startup.append(start_background)  # type: ignore[arg-type]
     app.on_shutdown.append(close_websockets)  # type: ignore[arg-type]

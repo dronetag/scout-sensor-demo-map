@@ -14,3 +14,7 @@
 *.pyc
 *.pyo
 __pycache__
+
+# the map page bundle, built from frontend/ by `npm run build`
+/src/scout_sensor_demo_map/static/
+node_modules

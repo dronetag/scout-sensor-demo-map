@@ -13,10 +13,16 @@
 - Dependencies updated: aiohttp 3.14.5+ (was pinned to 3.9.4, which has
   several published security issues), aiomqtt 2.5.1+ and Jinja2 3.1.6+.
   `websockets` is no longer a runtime dependency (the server never used it).
-- The map library MapLibre GL JS was updated from 2.4.0 to 5.24.1. It now
+- The map library MapLibre GL JS was updated from 2.4.0 to 6.22.0. It now
   needs a browser with WebGL2 (every current browser has it). An attribution
   button (bottom right) credits MapLibre and OpenStreetMap, as the
   OpenStreetMap tile usage policy requires.
+- MapLibre is now part of the package and served by the map server itself,
+  instead of being loaded from the unpkg CDN. The map page no longer runs
+  code from a third party, and works in networks that block unpkg (the map
+  tiles still come from OpenStreetMap). The page's script is now written in
+  TypeScript; installing from a git checkout needs Node.js 18+ to build it
+  (release packages contain it built).
 
 ### Fixed
 
@@ -57,9 +63,6 @@
   page open its WebSockets to another host, and `X-Forwarded-Host` /
   `X-Forwarded-Proto` were used unchecked. Forwarded headers are now only
   used when they hold a plain path, a host[:port] and `http`/`https`.
-- **Security:** MapLibre is loaded from unpkg with Subresource Integrity
-  hashes, so a tampered file from the CDN is refused instead of running in
-  the map page.
 - Drones or sensors whose ID is a JavaScript built-in name (`__proto__`,
   `constructor`, `toString`, ...) were mishandled or never shown, and a
   drone with the UASID `osm` collided with the base map and broke its own

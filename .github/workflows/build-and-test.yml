@@ -21,7 +21,7 @@ on:
         value: ${{ jobs.get-version.outputs.changelog }}
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
   PYTHON_MIN_VERSION: '3.10'
 
 jobs:
@@ -47,6 +47,21 @@ jobs:
         run: |
           echo 'version="${{ needs.get-version.outputs.version }}"' | tee src/*/__version__.py
           cat src/*/__version__.py
+
+      # The map page (TypeScript + MapLibre) is bundled into the package
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Type-check and build the map page
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check
+          npm run build
 
       - name: Build package
         run: |

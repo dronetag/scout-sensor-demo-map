@@ -19,7 +19,8 @@ The server is intentionally small and split by concern, so it doubles as a refer
 | [`state.py`](src/scout_sensor_demo_map/state.py) | A last-5-minutes deduplicated airspace snapshot behind the `/state` endpoint, so a freshly opened map starts populated |
 | [`storage.py`](src/scout_sensor_demo_map/storage.py) | Optional daily-rotated JSONL persistence of everything received |
 | [`server.py`](src/scout_sensor_demo_map/server.py) | The aiohttp application: map page, WebSocket endpoints, `/state`, reverse-proxy prefix handling |
-| [`templates/index.jinja`](src/scout_sensor_demo_map/templates/index.jinja) | The MapLibre map page consuming the WebSockets |
+| [`templates/index.jinja`](src/scout_sensor_demo_map/templates/index.jinja) | The map page's layout |
+| [`frontend/src/`](frontend/src/) | The map page's script (TypeScript + MapLibre GL JS) consuming the WebSockets, bundled into the package by `npm run build` |
 
 Both ingestion paths accept the same payloads and publish onto the same bus, so everything downstream (live WebSockets, `/state`, storage) is transport-agnostic.
 
@@ -187,7 +188,12 @@ Values that do not look like what a proxy would send are ignored: the prefix mus
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+(cd frontend && npm ci && npm run build)   # the map page, needs Node.js 18+
 ```
+
+Installing from a git checkout needs the map page built first (a release
+`.tar.gz` contains it already). See [CONTRIBUTING](CONTRIBUTING.md) for
+working on the page.
 
 ### Code quality
 
@@ -195,6 +201,7 @@ pip install -e ".[dev]"
 ruff check src/            # lint
 ruff format src/           # format
 pyright src/               # strict type-check
+(cd frontend && npm run check)   # TypeScript type-check
 ```
 
 ### Testing

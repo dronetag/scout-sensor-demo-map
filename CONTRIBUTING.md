@@ -7,7 +7,14 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 playwright install --with-deps chromium   # once, for the browser tests
+(cd frontend && npm ci && npm run build)  # the map page, needs Node.js 18+
 ```
+
+The map page script is TypeScript in [`frontend/src/`](frontend/src/).
+`npm run build` bundles it together with MapLibre GL JS into
+`src/scout_sensor_demo_map/static/`, where the server serves it from. That
+directory is generated (and git-ignored): rebuild after every change to
+`frontend/`, or keep `npm run watch` running while you work on the page.
 
 Before opening a pull request run the linters and type-check (see the
 Development section of the [README](README.md#development)):
@@ -16,6 +23,7 @@ Development section of the [README](README.md#development)):
 ruff check src/
 ruff format src/
 pyright src/
+(cd frontend && npm run check)            # TypeScript type-check
 ```
 
 ## Testing
@@ -41,7 +49,8 @@ The suite has two layers — put new tests in the right one:
   starts a real server via `server.create_app()` (without MQTT), so tests can
   `POST` synthetic messages and assert on the rendered page.
 
-Changes to the map page ([`templates/index.jinja`](src/scout_sensor_demo_map/templates/index.jinja))
+Changes to the map page ([`frontend/src/`](frontend/src/) and
+[`templates/index.jinja`](src/scout_sensor_demo_map/templates/index.jinja))
 should also be exercised manually — start the server and feed it synthetic
 data:
 

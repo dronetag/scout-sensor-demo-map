@@ -1,5 +1,6 @@
 """Forwarded headers are client-controlled - only sane values are used."""
 
+import re
 import urllib.request
 
 import pytest
@@ -11,13 +12,14 @@ from scout_sensor_demo_map.server import forwarded_host, forwarded_proto
 def _base_path(url: str, headers: dict[str, str]) -> str:
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=5) as resp:
         page = resp.read().decode()
-    line = next(line for line in page.splitlines() if "const BASE_PATH" in line)
-    return line.split("=", 1)[1].strip().rstrip(";")
+    match = re.search(r'<meta name="base-path" content="([^"]*)">', page)
+    assert match, "the page has no base-path"
+    return match.group(1)
 
 
 @pytest.mark.parametrize(
     "prefix, expected",
-    [("/map", '"/map"'), ("/a/b-c_1/", '"/a/b-c_1"'), ("/v1.2/..x", '"/v1.2/..x"'), ("", '""')],
+    [("/map", "/map"), ("/a/b-c_1/", "/a/b-c_1"), ("/v1.2/..x", "/v1.2/..x"), ("", "")],
 )
 def test_valid_prefix_is_used(live_server_url: str, prefix: str, expected: str) -> None:
     assert _base_path(live_server_url, {"X-Forwarded-Prefix": prefix}) == expected
@@ -38,7 +40,7 @@ def test_valid_prefix_is_used(live_server_url: str, prefix: str, expected: str) 
     ],
 )
 def test_invalid_prefix_is_ignored(live_server_url: str, prefix: str) -> None:
-    assert _base_path(live_server_url, {"X-Forwarded-Prefix": prefix}) == '""'
+    assert _base_path(live_server_url, {"X-Forwarded-Prefix": prefix}) == ""
 
 
 @pytest.mark.parametrize(
