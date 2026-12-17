@@ -1,4 +1,5 @@
 import asyncio
+import os
 import socket
 import threading
 from typing import Generator
@@ -17,6 +18,8 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="session")
 def live_server_url() -> Generator[str, None, None]:
+    if not os.path.exists(os.path.join(server.STATIC_DIR, "app.js")):
+        pytest.fail("The map page is not built - run `npm ci && npm run build` in frontend/")
     port = _free_port()
     loop = asyncio.new_event_loop()
     ready = threading.Event()

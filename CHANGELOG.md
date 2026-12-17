@@ -10,6 +10,24 @@
 ### Changed
 
 - The aviation "Flight Number" field is now correctly labeled **Callsign** (popups and the Aviation Overview)
+- Python 3.12 or later is now required (was 3.10), the version ScoutOS
+  ships. Python 3.10 is past its end of life.
+- Dependencies updated: aiohttp 3.14.5+ (was pinned to 3.9.4, which has
+  several published security issues), aiomqtt 2.5.1+ and Jinja2 3.1.6+.
+  `websockets` is no longer a runtime dependency (the server never used it).
+- The map library MapLibre GL JS was updated from 2.4.0 to 6.22.0. It now
+  needs a browser with WebGL2 (every current browser has it). An attribution
+  button (bottom right) credits MapLibre and OpenStreetMap, as the
+  OpenStreetMap tile usage policy requires.
+- MapLibre is now part of the package and served by the map server itself,
+  instead of being loaded from the unpkg CDN. The map page no longer runs
+  code from a third party, and works in networks that block unpkg (the map
+  tiles still come from OpenStreetMap). The page's script is now written in
+  TypeScript; installing from a git checkout needs Node.js 18+ to build it
+  (release packages contain it built).
+- The map page's script and styles are sent Brotli- or gzip-compressed
+  (compressed once at build time): about 380 kB instead of 1.6 MB, so the
+  map opens faster over slow links.
 
 ### Fixed
 
@@ -23,6 +41,37 @@
   map clients kept their WebSockets open and the server waited for them
   forever. All WebSockets are now closed on shutdown, background tasks are
   awaited, and the shutdown timeout is capped at 10 s.
+- **Security:** text from received messages (UASID, sensor SN, RSSI,
+  technology, callsign, manufacturer/model, ...) was inserted into the page
+  as HTML, so a crafted detection - POSTed to the map or broadcast over the
+  air near a SCOUT - could run JavaScript in every open map. All such fields
+  are now shown as plain text.
+- **Security:** a small gzip-compressed request (under 1 MB) could expand
+  into gigabytes and exhaust the server's memory. Bodies are now limited to
+  16 MiB after decompression (HTTP answers `413`), and corrupt compressed
+  or non-UTF-8 bodies are rejected with `400` instead of `500`.
+- MQTT ingestion stopped for good after a single bad message (corrupt
+  gzip, invalid UTF-8, pathological JSON) or a lost broker connection, and
+  never started if the broker was not up yet. Bad messages are now logged
+  and dropped, and the broker is reconnected with backoff (1 s up to 60 s).
+- **Security:** the `/state` store only dropped old entries when someone
+  opened a map, and a flood of made-up drone IDs could grow it without
+  limit. Expired entries are now dropped as new ones arrive, and the store
+  is capped at 10,000 detections and 1,000 sensors (oldest dropped first).
+- **Security:** one map client that stopped reading its WebSocket froze
+  live updates for every other map and let the server's queues grow without
+  limit. Each client now has its own bounded queue and is disconnected when
+  it falls too far behind; live updates for the others continue. WebSocket
+  connections are limited to 200 (`503` beyond that) and only `/ws/odid` and
+  `/ws/heartbeat` are accepted (`404` for anything else).
+- **Security:** a crafted `X-Forwarded-Prefix` (e.g. `@evil.com`) made the
+  page open its WebSockets to another host, and `X-Forwarded-Host` /
+  `X-Forwarded-Proto` were used unchecked. Forwarded headers are now only
+  used when they hold a plain path, a host[:port] and `http`/`https`.
+- Drones or sensors whose ID is a JavaScript built-in name (`__proto__`,
+  `constructor`, `toString`, ...) were mishandled or never shown, and a
+  drone with the UASID `osm` collided with the base map and broke its own
+  updates. Such IDs are now ordinary targets.
 
 ## 1.4.1 - 2026-07-19
 

@@ -1,20 +1,20 @@
 [build-system]
-requires = ["setuptools >= 68.0"]  # other build dependencies e.g. "mypy-protobuf >= 3.0.0"
+requires = ["setuptools >= 77.0"]  # other build dependencies e.g. "mypy-protobuf >= 3.0.0"
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "scout-sensor-demo-map"
-requires-python = ">=3.10"
+requires-python = ">=3.12"  # ScoutOS ships 3.12
 description = ""
-license.text = "MIT"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
   {name = "Tomas Benes", email = "tomas@dronetag.cz"},
 ]
 dependencies=[
-  "aiohttp ==3.9.4",
-  "websockets >=15.0.1,<16.0",
-  "aiomqtt >=2.3.2,<3.0",
-  "jinja2 >=3.0"
+  "aiohttp >=3.14.5,<4.0",
+  "aiomqtt >=2.5.1,<3.0",
+  "jinja2 >=3.1.6,<4.0"
 ]
 
 dynamic = ["version", "readme"]
@@ -33,13 +33,15 @@ scout-sensor-demo-map = "scout_sensor_demo_map.cli:main"
 [project.optional-dependencies]
 # extra dependencies for development
 dev = [
-  "build",
-  "playwright >=1.40",
-  "pytest",
-  "pytest-cov",
-  "pytest-playwright >=0.4",
-  "twine",
-  "ruff"
+  "build >=1.6.1",
+  "playwright >=1.65.3",
+  "pyright >=1.1.414",
+  "pytest >=9.2.0",
+  "pytest-cov >=7.1.0",
+  "pytest-playwright >=0.10.0",
+  "twine >=7.0.0",
+  "ruff >=0.17.6",
+  "websockets >=15.0.1"  # WebSocket client for the tests
 ]
 # optional 'test' target if tests require more than just pytest
 # test = ["some-extra-test-dependency"]
@@ -68,4 +70,4 @@ log_cli = true  # (dis)allow pytest to pass through logs into the main console
 # strict mode. You can omit single lines in code by adding # type: ignore
 include = ["src", "tests"]
 typeCheckingMode = "strict"
-pythonVersion = "3.10"
+pythonVersion = "3.12"

@@ -23,6 +23,17 @@ echo
 echo "[1/4] Creating virtual environment..."
 python3 -m venv "$VENV_DIR"
 "$VENV_DIR/bin/pip" install --quiet --upgrade pip
+# A git checkout has only the map page sources - build them (a source
+# release has the built page already)
+if [ ! -f "$PROJECT_DIR/src/scout_sensor_demo_map/static/app.js" ]; then
+    if ! command -v npm >/dev/null; then
+        echo "The map page is not built and npm is missing. Install Node.js 18+" >&2
+        echo "or install from a release (scout-sensor-demo-map-<version>.tar.gz)." >&2
+        exit 1
+    fi
+    echo "      Building the map page..."
+    (cd "$PROJECT_DIR/frontend" && npm ci --silent && npm run --silent build)
+fi
 "$VENV_DIR/bin/pip" install "$PROJECT_DIR"
 echo "      Package installed."
 

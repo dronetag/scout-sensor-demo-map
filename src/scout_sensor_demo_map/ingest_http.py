@@ -10,13 +10,25 @@ from typing import Optional, cast
 from aiohttp import web
 
 from . import bus
-from .payload import decompress_body, split_messages
+from .payload import (
+    MAX_DECOMPRESSED_SIZE,
+    PayloadError,
+    PayloadTooLarge,
+    decode_messages,
+)
 from .storage import MessageStorage
 
 
 async def read_messages(request: web.Request) -> list[str]:
-    raw = decompress_body(await request.read(), request.headers.get("Content-Encoding", "").lower())
-    return split_messages(raw.decode())
+    raw = await request.read()  # aiohttp caps the raw body (client_max_size, 1 MiB)
+    try:
+        return decode_messages(raw, request.headers.get("Content-Encoding", "").lower())
+    except PayloadTooLarge as exc:
+        raise web.HTTPRequestEntityTooLarge(
+            max_size=MAX_DECOMPRESSED_SIZE, actual_size=len(raw), text=str(exc)
+        ) from exc
+    except PayloadError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from exc
 
 
 async def handle_odid(request: web.Request) -> web.Response:

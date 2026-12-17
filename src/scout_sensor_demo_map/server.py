@@ -9,6 +9,7 @@ in RecentState (state.py) for the instant /state bootstrap.
 import asyncio
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Awaitable, Callable, Optional, cast
 
@@ -16,6 +17,7 @@ import jinja2
 from aiohttp import WSCloseCode, web
 
 from . import bus
+from .__version__ import version
 from .ingest_http import handle_heartbeat, handle_odid
 from .ingest_mqtt import mqtt_handler
 from .state import recent_state
@@ -24,12 +26,43 @@ from .storage import MessageStorage
 logger = logging.getLogger("dt.receiver.map")
 
 
+# Forwarded headers are plain request headers - anyone can send them, and a
+# reverse proxy only overwrites the ones it is configured to set. They end
+# up in redirects and in URLs the page connects to, so accept only values
+# that cannot point anywhere else, and ignore the rest.
+_PREFIX_RE = re.compile(r"(/(?!\.\.?(?:/|$))[A-Za-z0-9._~%-]+)*")  # no "." / ".."
+_HOST_RE = re.compile(r"([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?")
+
+
+def forwarded_prefix(request: web.Request) -> str:
+    """The X-Forwarded-Prefix path without its trailing slash, or "" unless it
+    is a plain absolute path ("/map", "/a/b") - something like "@evil.com"
+    would otherwise turn the page's WebSocket URL into another host."""
+    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    if _PREFIX_RE.fullmatch(prefix):
+        return prefix
+    logger.warning("Ignoring invalid X-Forwarded-Prefix: %r", prefix)
+    return ""
+
+
+def forwarded_host(request: web.Request) -> str:
+    for host in (request.headers.get("X-Forwarded-Host", ""), request.headers.get("host", "")):
+        if _HOST_RE.fullmatch(host):
+            return host
+    return "localhost"
+
+
+def forwarded_proto(request: web.Request) -> str:
+    proto = request.headers.get("X-Forwarded-Proto", "").lower()
+    return proto if proto in ("http", "https") else request.scheme
+
+
 @web.middleware
 async def forwarded_prefix_middleware(
     request: web.Request,
     handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
 ) -> web.StreamResponse:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    prefix = forwarded_prefix(request)
     if not prefix:
         return await handler(request)
     try:
@@ -48,6 +81,8 @@ async def forwarded_prefix_middleware(
 
 
 TEMPLATES_DIR: str = os.path.join(os.path.dirname(__file__), "templates")
+# The map page's script and styles, built from frontend/ by `npm run build`
+STATIC_DIR: str = os.path.join(os.path.dirname(__file__), "static")
 
 _jinja_env = jinja2.Environment(
     loader=jinja2.FileSystemLoader(TEMPLATES_DIR),
@@ -56,9 +91,9 @@ _jinja_env = jinja2.Environment(
 
 
 def _make_url_func(request: web.Request) -> Callable[[str], str]:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
-    host = request.headers.get("X-Forwarded-Host", "") or request.headers.get("host", "")
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+    prefix = forwarded_prefix(request)
+    host = forwarded_host(request)
+    proto = forwarded_proto(request)
 
     def url(path: str = "") -> str:
         normalized = "/" + path.lstrip("/") if path else ""
@@ -69,9 +104,10 @@ def _make_url_func(request: web.Request) -> Callable[[str], str]:
 
 # ---- Serve Map on /
 async def handle_default(request: web.Request) -> web.Response:
-    prefix = request.headers.get("X-Forwarded-Prefix", "").rstrip("/")
+    prefix = forwarded_prefix(request)
     template = _jinja_env.get_template("index.jinja")
-    content = template.render(prefix=prefix, url=_make_url_func(request))
+    # version: a new release makes browsers fetch the new script and styles
+    content = template.render(prefix=prefix, url=_make_url_func(request), version=version)
     # Accept-Encoding advertises gzip support: SCOUT probes / with HEAD and
     # starts compressing its payloads when it sees this header
     return web.Response(
@@ -90,20 +126,24 @@ async def handle_state(request: web.Request) -> web.Response:
 async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     ws_type: str = request.match_info["type"]
     logger.debug("Request for WebSocket type: %s", ws_type)
+    clients = {"odid": bus.odid_clients, "heartbeat": bus.heartbeat_clients}.get(ws_type)
+    if clients is None:
+        raise web.HTTPNotFound()
+    if bus.client_count() >= bus.MAX_CLIENTS:
+        raise web.HTTPServiceUnavailable(text="Too many map clients connected")
+
     ws: web.WebSocketResponse = web.WebSocketResponse()
     await ws.prepare(request)
-
-    if ws_type == "odid":
-        bus.odid_clients.add(ws)
-    elif ws_type == "heartbeat":
-        bus.heartbeat_clients.add(ws)
-
+    client = bus.Client(ws, request.transport)
+    clients.add(client)
+    sender = asyncio.create_task(client.send_forever())
     try:
         async for _ in ws:
             pass
     finally:
-        bus.odid_clients.discard(ws)
-        bus.heartbeat_clients.discard(ws)
+        clients.discard(client)
+        sender.cancel()
+        await asyncio.gather(sender, return_exceptions=True)
 
     return ws
 
@@ -128,8 +168,8 @@ async def start_background(app: web.Application) -> None:
 async def close_websockets(app: web.Application) -> None:
     """Close every connected map client - open WebSockets otherwise keep the
     server hanging on SIGTERM until systemd gives up and SIGKILLs it."""
-    for ws in list(bus.odid_clients | bus.heartbeat_clients):
-        await ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")
+    for client in list(bus.odid_clients | bus.heartbeat_clients):
+        await client.ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")
 
 
 async def cleanup_background(app: web.Application) -> None:
@@ -165,6 +205,14 @@ def create_app(
             web.get("/", handle_default),
         ]
     )
+    if os.path.isdir(STATIC_DIR):
+        app.router.add_static("/static", STATIC_DIR)
+    else:
+        logger.error(
+            "%s is missing, the map page will not work - build it with "
+            "`npm ci && npm run build` in the frontend/ directory",
+            STATIC_DIR,
+        )
 
     app.on_startup.append(start_background)  # type: ignore[arg-type]
     app.on_shutdown.append(close_websockets)  # type: ignore[arg-type]
